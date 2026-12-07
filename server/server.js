@@ -8,14 +8,18 @@ import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
 dotenv.config();
 
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: process.env.CLIENT_URL||
+  "http://localhost:5173"
+}));
 app.use(express.json());
 
 const httpServer = createServer(app);
 
 const io = new Server(httpServer, {
 cors: {
-origin: ["http://localhost:5173", "http://localhost:5174"],
+origin: process.env.CLIENT_URL||
+"http://localhost:5173",
 methods: ["GET", "POST"],
 },
 });
@@ -151,6 +155,8 @@ app.get("/", (req, res) => {
 res.send("VideoMeet Server is Running");
 });
 
-httpServer.listen(5000, () => {
-console.log("VideoMeet Server running on port 5000");
+const PORT = process.env.PORT || 5000;
+
+httpServer.listen(PORT, () => {
+  console.log(`VideoMeet Server running on port ${PORT}`);
 });
