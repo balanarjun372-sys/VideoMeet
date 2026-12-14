@@ -746,5 +746,336 @@ font-size: 30px;
 }
 }
   
+/* MEETING PAGE */
+
+.vm-room {
+  min-height: 100vh;
+  background: #07111f;
+  color: white;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+}
+
+.vm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+  margin-bottom: 25px;
+}
+
+.vm-header h2 {
+  color: #38bdf8;
+  margin: 0;
+}
+
+.vm-meeting-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #142338;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.vm-meeting-id button {
+  background: #0284c7;
+  color: white;
+  border: none;
+  padding: 8px 13px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.vm-meeting-id button:hover {
+  background: #0369a1;
+}
+
+.vm-status {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  color: #bae6fd;
+}
+
+.vm-participant-info {
+  text-align: center;
+  margin: 15px 0;
+  font-size: 16px;
+  color: #7dd3fc;
+}
+
+.vm-limit-message {
+  text-align: center;
+  color: #fca5a5;
+}
+
+/* SAME SIZE VIDEO TILES */
+
+.vm-videos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  max-width: 1100px;
+  margin: 20px auto;
+}
+
+.vm-video-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  overflow: hidden;
+  background: #172638;
+  border: 2px solid #334155;
+  border-radius: 14px;
+}
+
+.vm-video-box video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.vm-video-box video.vm-screen-video {
+  object-fit: contain;
+  background: #000;
+}
+
+.vm-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #cbd5e1;
+}
+
+.vm-avatar {
+  width: 65px;
+  height: 65px;
+  border-radius: 50%;
+  background: #0284c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.vm-name {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.vm-sharing-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #0284c7;
+  color: white;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* SCREEN SHARE STATUS */
+
+.vm-share-status {
+  text-align: center;
+  margin: 15px;
+}
+
+.vm-sharing-on {
+  background: #166534;
+  color: #bbf7d0;
+  padding: 9px 16px;
+  border-radius: 20px;
+}
+
+.vm-sharing-off {
+  background: #334155;
+  color: #cbd5e1;
+  padding: 9px 16px;
+  border-radius: 20px;
+}
+
+/* CONTROLS */
+
+.vm-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 25px auto;
+}
+
+.vm-controls button,
+.vm-chat-form button {
+  border: none;
+  border-radius: 8px;
+  padding: 12px 18px;
+  background: #1e40af;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.vm-controls button:hover,
+.vm-chat-form button:hover {
+  background: #2563eb;
+}
+
+.vm-controls .vm-active-share {
+  background: #15803d;
+}
+
+.vm-controls .vm-leave-button,
+.vm-confirm .vm-leave-button {
+  background: #dc2626;
+}
+
+/* CHAT */
+
+.vm-chat {
+  max-width: 850px;
+  margin: 30px auto;
+  background: #142338;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.vm-chat h3 {
+  color: #38bdf8;
+}
+
+.vm-chat-messages {
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.vm-chat-message {
+  background: #1e293b;
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.vm-chat-message strong {
+  color: #7dd3fc;
+}
+
+.vm-chat-message p {
+  margin: 5px 0;
+}
+
+.vm-chat-message small {
+  color: #94a3b8;
+}
+
+.vm-chat-form {
+  display: flex;
+  gap: 10px;
+}
+
+.vm-chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  background: #07111f;
+  color: white;
+}
+
+/* LEAVE CONFIRMATION */
+
+.vm-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+  padding: 15px;
+}
+
+.vm-confirm {
+  width: 100%;
+  max-width: 350px;
+  background: #142338;
+  padding: 25px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.vm-confirm h3 {
+  color: #38bdf8;
+}
+
+.vm-confirm div {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.vm-confirm button {
+  border: none;
+  padding: 10px 15px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+/* MOBILE RESPONSIVE */
+
+@media (max-width: 700px) {
+  .vm-room {
+    padding: 12px;
+  }
+
+  .vm-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vm-videos {
+    grid-template-columns: 1fr;
+  }
+
+  .vm-video-box {
+    aspect-ratio: 16 / 9;
+  }
+
+  .vm-controls {
+    gap: 8px;
+  }
+
+  .vm-controls button {
+    flex: 1 1 40%;
+    padding: 11px 8px;
+  }
+
+  .vm-chat-form {
+    flex-direction: column;
+  }
+
+  .vm-chat-form button {
+    width: 100%;
+  }
+}
  
   
