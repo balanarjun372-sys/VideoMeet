@@ -111,6 +111,7 @@ return res.status(500).json({
 });
 
 // Socket.IO connection for meeting chat
+// Socket.IO connection for meeting chat
 io.on("connection", (socket) => {
 console.log("User connected:", socket.id);
 
@@ -131,9 +132,20 @@ socket.data.username = username;
 });
 
 socket.on("chat-message", (message) => {
-const roomId = socket.data.roomId;
+  const roomId = socket.data.roomId;
 
-if (!roomId || !message?.text?.trim()) return;
+  if (!roomId || !message?.text?.trim()) return;
+
+  io.to(roomId).emit("chat-message", {
+    id: `${Date.now()}-${socket.id}`,
+    username: socket.data.username || "Guest",
+    text: message.text.trim().slice(0, 1000),
+    time: new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  });
+});
 
 socket.to(roomId).emit("chat-message", {
   username: socket.data.username || "Guest",

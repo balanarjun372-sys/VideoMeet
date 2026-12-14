@@ -12,85 +12,62 @@ const SOCKET_URL =
 // VIDEO TILE
 function VideoTile({ participant, isLocal }) {
   const videoRef = useRef(null);
+  const [activeTrack, setActiveTrack] = useState(null);
   const [sharing, setSharing] = useState(false);
-
-  useEffect(() => {
-    if (!participant || !videoRef.current) return;
-
-    const screenPublication =
-      participant.getTrackPublication(Track.Source.ScreenShare);
-
-    const cameraPublication =
-      participant.getTrackPublication(Track.Source.Camera);
-
-    const screenTrack = screenPublication?.track;
-    const cameraTrack = cameraPublication?.track;
-
-    const selectedTrack = screenTrack || cameraTrack;
-
-    setSharing(Boolean(screenTrack));
-
-    if (selectedTrack) {
-      selectedTrack.attach(videoRef.current);
-    }
-
-    return () => {
-      if (selectedTrack && videoRef.current) {
-        selectedTrack.detach(videoRef.current);
-      }
-    };
-  }, [participant]);
 
   useEffect(() => {
     if (!participant) return;
 
-    const updateSharing = () => {
-      const publication =
+    let currentTrack = null;
+
+    const updateVideo = () => {
+      const screenPublication =
         participant.getTrackPublication(Track.Source.ScreenShare);
 
-      setSharing(Boolean(publication?.track));
+      const cameraPublication =
+        participant.getTrackPublication(Track.Source.Camera);
+
+      const screenTrack = screenPublication?.track;
+      const cameraTrack = cameraPublication?.track;
+
+      const selectedTrack = screenTrack || cameraTrack;
+
+      if (currentTrack && currentTrack !== selectedTrack) {
+        currentTrack.detach();
+      }
+
+      currentTrack = selectedTrack || null;
+
+      setActiveTrack(currentTrack);
+      setSharing(Boolean(screenTrack));
+
+      if (currentTrack && videoRef.current) {
+        currentTrack.attach(videoRef.current);
+      }
     };
 
-    participant.on(
-      "trackPublished",
-      updateSharing
-    );
+    updateVideo();
 
-    participant.on(
-      "trackUnpublished",
-      updateSharing
-    );
-
-    participant.on(
-      "trackSubscribed",
-      updateSharing
-    );
-
-    participant.on(
-      "trackUnsubscribed",
-      updateSharing
-    );
+    participant.on("trackSubscribed", updateVideo);
+    participant.on("trackUnsubscribed", updateVideo);
+    participant.on("trackPublished", updateVideo);
+    participant.on("trackUnpublished", updateVideo);
 
     return () => {
-      participant.off("trackPublished", updateSharing);
-      participant.off("trackUnpublished", updateSharing);
-      participant.off("trackSubscribed", updateSharing);
-      participant.off("trackUnsubscribed", updateSharing);
+      participant.off("trackSubscribed", updateVideo);
+      participant.off("trackUnsubscribed", updateVideo);
+      participant.off("trackPublished", updateVideo);
+      participant.off("trackUnpublished", updateVideo);
+
+      if (currentTrack) {
+        currentTrack.detach();
+      }
     };
   }, [participant]);
 
-  const screenPublication =
-    participant?.getTrackPublication(Track.Source.ScreenShare);
-
-  const cameraPublication =
-    participant?.getTrackPublication(Track.Source.Camera);
-
-  const hasVideo =
-    Boolean(screenPublication?.track || cameraPublication?.track);
-
   return (
     <div className="vm-video-box">
-      {hasVideo ? (
+      {activeTrack ? (
         <video
           ref={videoRef}
           autoPlay
@@ -108,7 +85,7 @@ function VideoTile({ participant, isLocal }) {
       )}
 
       <div className="vm-name">
-        {participant?.name || participant?.identity || "Participant"}
+        {participant?.name || participant?.identity}
         {isLocal ? " (You)" : ""}
       </div>
 
@@ -150,34 +127,36 @@ export default function Meeting({ username, meetingId, onLeave }) {
   };
 
   // COPY MEETING ID
-  const copyMeetingId = async () => {
-    try {
-      const value = String(meetingId);
+  const copyMeetingId = () => {
+  const text = String(meetingId || "");
 
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(value);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = value;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
+  if (!text) {
+    alert("Meeting ID not found!");
+    return;
+  }
 
-        document.body.appendChild(textarea);
-        textarea.select();
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
 
-        const success = document.execCommand("copy");
-        document.body.removeChild(textarea);
+  document.body.appendChild(textarea);
+  textarea.select();
+  textarea.setSelectionRange(0, 99999);
 
-        if (!success) throw new Error("Copy failed");
-      }
+  try {
+    const success = document.execCommand("copy");
 
+    if (success) {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error("Copy error:", error);
-      alert("Copy failed. Please copy the Meeting ID manually.");
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      alert("Copy failed! Please copy manually.");
     }
-  };
+  } catch (error) {
+    alert("Copy failed! Please copy manually.");
+  }
+
+  document.body.removeChild(textarea);
+};
 
   // CONNECT TO LIVEKIT
   useEffect(() => {
@@ -292,8 +271,14 @@ export default function Meeting({ username, meetingId, onLeave }) {
     });
 
     socket.on("chat-message", (message) => {
-      setMessages((previous) => [...previous, message]);
-    });
+  setMessages((previous) => {
+    if (previous.some((item) => item.id === message.id)) {
+      return previous;
+    }
+
+    return [...previous, message];
+  });
+});
 
     return () => {
       socket.disconnect();
@@ -363,20 +348,25 @@ export default function Meeting({ username, meetingId, onLeave }) {
 
   // SEND CHAT MESSAGE
   const sendMessage = (event) => {
-    event.preventDefault();
+  event.preventDefault();
 
-    if (!messageInput.trim()) return;
+  if (!messageInput.trim()) return;
 
-    const message = {
-      username,
-      text: messageInput.trim(),
-      time: new Date().toLocaleTimeString(),
-    };
-
-    socketRef.current?.emit("chat-message", message);
-
-    setMessageInput("");
+  const message = {
+    id: `${Date.now()}-${Math.random()}`,
+    username,
+    text: messageInput.trim(),
+    time: new Date().toLocaleTimeString(),
   };
+
+  // Sender screen-layum message display aagum
+  setMessages((previous) => [...previous, message]);
+
+  // Other participants-ku message send aagum
+  socketRef.current?.emit("chat-message", message);
+
+  setMessageInput("");
+};
 
   // LEAVE MEETING
   const leaveMeeting = async () => {
@@ -400,7 +390,13 @@ export default function Meeting({ username, meetingId, onLeave }) {
         <h2>🎥 VideoMeet</h2>
 
         <div className="vm-meeting-id">
-          <span>Meeting ID: {meetingId}</span>
+          <div className="vm-meeting-id">
+  <span>Meeting ID: {meetingId}</span>
+
+  <button type="button" onClick={copyMeetingId}>
+    {copied ? "✓ Copied" : "📋 Copy"}
+  </button>
+</div>
 
           <button onClick={copyMeetingId}>
             {copied ? "✓ Copied" : "📋 Copy"}
