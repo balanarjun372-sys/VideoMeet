@@ -4,104 +4,105 @@ import {
   Room,
   RoomEvent,
   Track,
+  ParticipantEvent,
 } from "livekit-client";
 
 const SOCKET_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 // VIDEO TILE
-function VideoTile({ participant, isLocal }) {
+function VideoTile({ participant, isLocal, sharing }) {
   const videoRef = useRef(null);
-  const [activeTrack, setActiveTrack] = useState(null);
-  const [sharing, setSharing] = useState(false);
+  const audioRef = useRef(null);
+  const [trackVersion, setTrackVersion] = useState(0);
 
   useEffect(() => {
     if (!participant) return;
 
-    let currentTrack = null;
-
-    const updateVideo = () => {
-      const screenPublication =
-        participant.getTrackPublication(Track.Source.ScreenShare);
-
-      const cameraPublication =
-        participant.getTrackPublication(Track.Source.Camera);
-
-      const screenTrack = screenPublication?.track;
-      const cameraTrack = cameraPublication?.track;
-
-      const selectedTrack = screenTrack || cameraTrack;
-
-      if (currentTrack && currentTrack !== selectedTrack) {
-        currentTrack.detach();
-      }
-
-      currentTrack = selectedTrack || null;
-
-      setActiveTrack(currentTrack);
-      setSharing(Boolean(screenTrack));
-
-      if (currentTrack && videoRef.current) {
-        currentTrack.attach(videoRef.current);
-      }
+    const refresh = () => {
+      setTrackVersion((v) => v + 1);
     };
 
-    updateVideo();
-
-    participant.on("trackSubscribed", updateVideo);
-    participant.on("trackUnsubscribed", updateVideo);
-    participant.on("trackPublished", updateVideo);
-    participant.on("trackUnpublished", updateVideo);
+    participant.on(ParticipantEvent.TrackSubscribed, refresh);
+    participant.on(ParticipantEvent.TrackUnsubscribed, refresh);
+    participant.on(ParticipantEvent.LocalTrackPublished, refresh);
+    participant.on(ParticipantEvent.LocalTrackUnpublished, refresh);
 
     return () => {
-      participant.off("trackSubscribed", updateVideo);
-      participant.off("trackUnsubscribed", updateVideo);
-      participant.off("trackPublished", updateVideo);
-      participant.off("trackUnpublished", updateVideo);
-
-      if (currentTrack) {
-        currentTrack.detach();
-      }
+      participant.off(ParticipantEvent.TrackSubscribed, refresh);
+      participant.off(ParticipantEvent.TrackUnsubscribed, refresh);
+      participant.off(ParticipantEvent.LocalTrackPublished, refresh);
+      participant.off(ParticipantEvent.LocalTrackUnpublished, refresh);
     };
   }, [participant]);
 
+  useEffect(() => {
+    if (!participant) return;
+
+    const screenPublication = participant.getTrackPublication(
+      Track.Source.ScreenShare
+    );
+
+    const cameraPublication = participant.getTrackPublication(
+      Track.Source.Camera
+    );
+
+    const videoTrack =
+      screenPublication?.track || cameraPublication?.track;
+
+    const audioTrack = participant.getTrackPublication(
+      Track.Source.Microphone
+    )?.track;
+
+    if (videoTrack && videoRef.current) {
+      videoTrack.attach(videoRef.current);
+    }
+
+    if (!isLocal && audioTrack && audioRef.current) {
+      audioTrack.attach(audioRef.current);
+    }
+
+    return () => {
+      videoTrack?.detach();
+      audioTrack?.detach();
+    };
+  }, [participant, isLocal, sharing, trackVersion]);
+
+  const videoTrack =
+    participant?.getTrackPublication(Track.Source.ScreenShare)?.track ||
+    participant?.getTrackPublication(Track.Source.Camera)?.track;
+
   return (
     <div className="vm-video-box">
-      {activeTrack ? (
+      {videoTrack ? (
         <video
           ref={videoRef}
           autoPlay
           playsInline
-          muted={isLocal}
-          className={sharing ? "vm-screen-video" : ""}
+          muted
         />
       ) : (
         <div className="vm-placeholder">
-          <div className="vm-avatar">
-            {participant?.name?.charAt(0)?.toUpperCase() || "U"}
-          </div>
-          <p>Camera is off</p>
+          Camera is off
         </div>
       )}
 
-      <div className="vm-name">
+      {!isLocal && <audio ref={audioRef} autoPlay />}
+
+      <span className="vm-name">
         {participant?.name || participant?.identity}
         {isLocal ? " (You)" : ""}
-      </div>
-
-      {sharing && (
-        <div className="vm-sharing-badge">
-          🖥️ Sharing screen
-        </div>
-      )}
+      </span>
     </div>
   );
 }
 
-// MAIN MEETING COMPONENT
+// MAIN MEETING
 export default function Meeting({ username, meetingId, onLeave }) {
   const roomRef = useRef(null);
   const socketRef = useRef(null);
+  const messageEndRef = useRef(null);
+  const onLeaveRef = useRef(onLeave);
 
   const [participants, setParticipants] = useState([]);
   const [muted, setMuted] = useState(false);
@@ -116,53 +117,45 @@ export default function Meeting({ username, meetingId, onLeave }) {
   const [messageInput, setMessageInput] = useState("");
   const [showLeave, setShowLeave] = useState(false);
 
-  // UPDATE PARTICIPANTS
+  useEffect(() => {
+    onLeaveRef.current = onLeave;
+  }, [onLeave]);
+
+  // PARTICIPANTS
   const updateParticipants = (room) => {
     if (!room) return;
 
     const local = room.localParticipant;
     const remote = Array.from(room.remoteParticipants.values());
 
-    setParticipants([local, ...remote]);
+    setParticipants([local, ...remote].slice(0, 5));
   };
 
   // COPY MEETING ID
-  const copyMeetingId = () => {
-  const text = String(meetingId || "");
+  const copyMeetingId = async () => {
+    try {
+      if (!meetingId) {
+        alert("Meeting ID not found!");
+        return;
+      }
 
-  if (!text) {
-    alert("Meeting ID not found!");
-    return;
-  }
+      await navigator.clipboard.writeText(String(meetingId));
 
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-
-  document.body.appendChild(textarea);
-  textarea.select();
-  textarea.setSelectionRange(0, 99999);
-
-  try {
-    const success = document.execCommand("copy");
-
-    if (success) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } else {
-      alert("Copy failed! Please copy manually.");
+
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
+    } catch (error) {
+      alert("Copy failed. Please copy the Meeting ID manually.");
     }
-  } catch (error) {
-    alert("Copy failed! Please copy manually.");
-  }
+  };
 
-  document.body.removeChild(textarea);
-};
-
-  // CONNECT TO LIVEKIT
+  // CONNECT LIVEKIT
   useEffect(() => {
-    let active = true;
+    let mounted = true;
 
-    const connectRoom = async () => {
+    const startMeeting = async () => {
       try {
         setStatus("Getting meeting token...");
 
@@ -180,19 +173,19 @@ export default function Meeting({ username, meetingId, onLeave }) {
           }
         );
 
-        if (!response.ok) {
-          throw new Error("Unable to get meeting token");
-        }
-
         const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || "Unable to get meeting token"
+          );
+        }
 
         if (!data.serverUrl || !data.participantToken) {
           throw new Error("Invalid meeting token response");
         }
 
-        if (!active) return;
-
-        setStatus("Connecting to meeting...");
+        if (!mounted) return;
 
         const room = new Room({
           adaptiveStream: true,
@@ -201,55 +194,108 @@ export default function Meeting({ username, meetingId, onLeave }) {
 
         roomRef.current = room;
 
-        room.on(RoomEvent.ParticipantConnected, () => {
+        const refreshParticipants = () => {
           updateParticipants(room);
-        });
+        };
 
-        room.on(RoomEvent.ParticipantDisconnected, () => {
-          updateParticipants(room);
-        });
-
-        room.on(RoomEvent.TrackSubscribed, () => {
-          updateParticipants(room);
-        });
-
-        room.on(RoomEvent.TrackUnsubscribed, () => {
-          updateParticipants(room);
-        });
-
-        room.on(RoomEvent.TrackPublished, () => {
-          updateParticipants(room);
-        });
-
-        room.on(RoomEvent.TrackUnpublished, () => {
-          updateParticipants(room);
-        });
+        room.on(RoomEvent.ParticipantConnected, refreshParticipants);
+        room.on(RoomEvent.ParticipantDisconnected, refreshParticipants);
+        room.on(RoomEvent.TrackSubscribed, refreshParticipants);
+        room.on(RoomEvent.TrackUnsubscribed, refreshParticipants);
+        room.on(RoomEvent.LocalTrackPublished, refreshParticipants);
+        room.on(RoomEvent.LocalTrackUnpublished, refreshParticipants);
 
         room.on(RoomEvent.Disconnected, () => {
-          if (active) setStatus("Disconnected");
+          if (mounted) {
+            setStatus("Disconnected");
+          }
         });
 
-        await room.connect(data.serverUrl, data.participantToken);
+        room.on(RoomEvent.LocalTrackPublished, (publication) => {
+          if (publication.source === Track.Source.ScreenShare) {
+            setSharing(true);
+          }
+        });
 
-        if (!active) {
+        room.on(RoomEvent.LocalTrackUnpublished, (publication) => {
+          if (publication.source === Track.Source.ScreenShare) {
+            setSharing(false);
+          }
+        });
+
+        setStatus("Connecting to LiveKit...");
+
+        await room.connect(
+          data.serverUrl,
+          data.participantToken
+        );
+
+        if (!mounted) {
           await room.disconnect();
           return;
         }
 
         await room.localParticipant.enableCameraAndMicrophone();
 
+        if (!mounted) {
+          await room.disconnect();
+          return;
+        }
+
         updateParticipants(room);
         setStatus("Connected");
+
+        // SOCKET CHAT
+        const socket = io(SOCKET_URL);
+        socketRef.current = socket;
+
+        socket.on("connect", () => {
+          socket.emit("join-room", {
+            roomId: meetingId,
+            username,
+          });
+        });
+
+        socket.on("chat-message", (message) => {
+          if (!mounted) return;
+
+          setMessages((previous) => {
+            if (
+              message.id &&
+              previous.some((item) => item.id === message.id)
+            ) {
+              return previous;
+            }
+
+            return [
+              ...previous,
+              {
+                ...message,
+                id: message.id || Date.now() + Math.random(),
+                own: false,
+              },
+            ];
+          });
+        });
+
       } catch (error) {
-        console.error("LiveKit connection error:", error);
-        if (active) setStatus("Connection failed");
+        console.error("Meeting error:", error);
+
+        if (mounted) {
+          setStatus("Connection failed");
+          alert(error.message);
+          onLeaveRef.current?.();
+        }
       }
     };
 
-    connectRoom();
+    startMeeting();
 
     return () => {
-      active = false;
+      mounted = false;
+
+      socketRef.current?.disconnect();
+      socketRef.current = null;
 
       if (roomRef.current) {
         roomRef.current.disconnect();
@@ -258,55 +304,29 @@ export default function Meeting({ username, meetingId, onLeave }) {
     };
   }, [meetingId, username]);
 
-  // SOCKET.IO CHAT
-  useEffect(() => {
-    const socket = io(SOCKET_URL);
-    socketRef.current = socket;
-
-    socket.on("connect", () => {
-      socket.emit("join-room", {
-        roomId: meetingId,
-        username,
-      });
-    });
-
-    socket.on("chat-message", (message) => {
-  setMessages((previous) => {
-    if (previous.some((item) => item.id === message.id)) {
-      return previous;
-    }
-
-    return [...previous, message];
-  });
-});
-
-    return () => {
-      socket.disconnect();
-      socketRef.current = null;
-    };
-  }, [meetingId, username]);
-
-  // MEETING TIMER
+  // TIMER
   useEffect(() => {
     if (status !== "Connected") return;
 
-    const timer = window.setInterval(() => {
+    const timer = setInterval(() => {
       setDuration((previous) => previous + 1);
     }, 1000);
 
-    return () => window.clearInterval(timer);
+    return () => clearInterval(timer);
   }, [status]);
 
   const formatTime = (seconds) => {
-    const hours = String(Math.floor(seconds / 3600)).padStart(2, "0");
-    const minutes = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
-    const secs = String(seconds % 60).padStart(2, "0");
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
 
-    return `${hours}:${minutes}:${secs}`;
+    return [hrs, mins, secs]
+      .map((value) => String(value).padStart(2, "0"))
+      .join(":");
   };
 
   // MICROPHONE
-  const toggleMic = async () => {
+  const toggleAudio = async () => {
     const room = roomRef.current;
     if (!room) return;
 
@@ -319,7 +339,7 @@ export default function Meeting({ username, meetingId, onLeave }) {
   };
 
   // CAMERA
-  const toggleCamera = async () => {
+  const toggleVideo = async () => {
     const room = roomRef.current;
     if (!room) return;
 
@@ -338,37 +358,51 @@ export default function Meeting({ username, meetingId, onLeave }) {
 
     try {
       await room.localParticipant.setScreenShareEnabled(!sharing);
-      setSharing(!sharing);
-      updateParticipants(room);
     } catch (error) {
-      console.error("Screen sharing error:", error);
-      alert("Screen sharing is not available in this browser.");
+      console.error("Screen share error:", error);
+      alert("Screen sharing is not available.");
     }
   };
 
-  // SEND CHAT MESSAGE
+  // CHAT
   const sendMessage = (event) => {
-  event.preventDefault();
+    event.preventDefault();
 
-  if (!messageInput.trim()) return;
+    const text = messageInput.trim();
 
-  const message = {
-    id: `${Date.now()}-${Math.random()}`,
-    username,
-    text: messageInput.trim(),
-    time: new Date().toLocaleTimeString(),
+    if (!text || !socketRef.current?.connected) return;
+
+    const message = {
+      id: `${Date.now()}-${Math.random()}`,
+      username,
+      text,
+      time: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+
+    socketRef.current.emit("chat-message", message);
+
+    setMessages((previous) => [
+      ...previous,
+      {
+        ...message,
+        own: true,
+      },
+    ]);
+
+    setMessageInput("");
   };
 
-  // Sender screen-layum message display aagum
-  setMessages((previous) => [...previous, message]);
+  // SCROLL CHAT
+  useEffect(() => {
+    messageEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+    });
+  }, [messages]);
 
-  // Other participants-ku message send aagum
-  socketRef.current?.emit("chat-message", message);
-
-  setMessageInput("");
-};
-
-  // LEAVE MEETING
+  // LEAVE
   const leaveMeeting = async () => {
     if (roomRef.current) {
       await roomRef.current.disconnect();
@@ -380,25 +414,21 @@ export default function Meeting({ username, meetingId, onLeave }) {
       socketRef.current = null;
     }
 
+    setShowLeave(false);
     onLeave?.();
   };
 
   return (
     <div className="vm-room">
 
+      {/* HEADER */}
       <header className="vm-header">
         <h2>🎥 VideoMeet</h2>
 
         <div className="vm-meeting-id">
-          <div className="vm-meeting-id">
-  <span>Meeting ID: {meetingId}</span>
+          <span>Meeting ID: {meetingId}</span>
 
-  <button type="button" onClick={copyMeetingId}>
-    {copied ? "✓ Copied" : "📋 Copy"}
-  </button>
-</div>
-
-          <button onClick={copyMeetingId}>
+          <button type="button" onClick={copyMeetingId}>
             {copied ? "✓ Copied" : "📋 Copy"}
           </button>
         </div>
@@ -409,6 +439,7 @@ export default function Meeting({ username, meetingId, onLeave }) {
         </div>
       </header>
 
+      {/* PARTICIPANTS */}
       <div className="vm-participant-info">
         Participants: {participants.length}/5
       </div>
@@ -419,6 +450,7 @@ export default function Meeting({ username, meetingId, onLeave }) {
         </p>
       )}
 
+      {/* VIDEOS */}
       <div className="vm-videos">
         {participants.map((participant) => (
           <VideoTile
@@ -428,83 +460,108 @@ export default function Meeting({ username, meetingId, onLeave }) {
               participant.identity ===
               roomRef.current?.localParticipant?.identity
             }
+            sharing={sharing}
           />
         ))}
       </div>
 
+      {/* SCREEN SHARE STATUS */}
       <div className="vm-share-status">
-        <span className={sharing ? "vm-sharing-on" : "vm-sharing-off"}>
-          Screen Share: {sharing ? "ON" : "OFF"}
-        </span>
+        Screen Share: {sharing ? "ON" : "OFF"}
       </div>
 
+      {/* CONTROLS */}
       <div className="vm-controls">
-        <button onClick={toggleMic}>
+
+        <button onClick={toggleAudio}>
           {muted ? "🔇 Unmute" : "🎤 Mute"}
         </button>
 
-        <button onClick={toggleCamera}>
+        <button onClick={toggleVideo}>
           {cameraOff ? "📷 Camera On" : "📷 Camera Off"}
         </button>
 
-        <button
-          onClick={toggleScreenShare}
-          className={sharing ? "vm-active-share" : ""}
-        >
-          🖥️ {sharing ? "Stop Sharing" : "Share Screen"}
+        <button onClick={toggleScreenShare}>
+          {sharing ? "Stop Sharing" : "🖥️ Share Screen"}
         </button>
 
         <button
-          className="vm-leave-button"
+          className="vm-leave"
           onClick={() => setShowLeave(true)}
         >
-          📞 Leave
+          📞 Leave Meeting
         </button>
+
       </div>
 
+      {/* CHAT */}
       <div className="vm-chat">
         <h3>💬 Meeting Chat</h3>
 
         <div className="vm-chat-messages">
-          {messages.map((message, index) => (
-            <div className="vm-chat-message" key={index}>
-              <strong>{message.username}</strong>
+          {messages.map((message) => (
+            <div
+              key={message.id}
+              className={`vm-chat-message ${
+                message.own ? "own" : ""
+              }`}
+            >
+              <strong>
+                {message.own ? "You" : message.username}
+              </strong>
+
               <p>{message.text}</p>
+
               <small>{message.time}</small>
             </div>
           ))}
+
+          <div ref={messageEndRef} />
         </div>
 
-        <form onSubmit={sendMessage} className="vm-chat-form">
+        <form
+          className="vm-chat-form"
+          onSubmit={sendMessage}
+        >
           <input
             type="text"
-            value={messageInput}
-            onChange={(event) => setMessageInput(event.target.value)}
             placeholder="Type your message..."
+            value={messageInput}
+            onChange={(event) =>
+              setMessageInput(event.target.value)
+            }
+            maxLength={1000}
           />
 
           <button type="submit">Send</button>
         </form>
       </div>
 
+      {/* LEAVE CONFIRMATION */}
       {showLeave && (
-        <div className="vm-confirm-overlay">
-          <div className="vm-confirm">
+        <div className="vm-confirm">
+          <div className="vm-confirm-box">
+
             <h3>Leave Meeting?</h3>
-            <p>Are you sure you want to leave this meeting?</p>
 
-            <div>
-              <button onClick={() => setShowLeave(false)}>
-                Cancel
-              </button>
+            <p>
+              Are you sure you want to leave this meeting?
+            </p>
 
-              <button
-                className="vm-leave-button"
-                onClick={leaveMeeting}
-              >
-                Leave
-              </button>
-            </div>
+            <button onClick={() => setShowLeave(false)}>
+              Cancel
+            </button>
+
+            <button
+              onClick={leaveMeeting}
+              style={{
+                background: "#dc2626",
+                color: "white",
+              }}
+            >
+              Leave
+            </button>
+
           </div>
         </div>
       )}
@@ -512,4 +569,3 @@ export default function Meeting({ username, meetingId, onLeave }) {
     </div>
   );
 }
-
