@@ -79,15 +79,31 @@ startMeeting(meetingId);
 
 // Copy Meeting Link
 const copyMeetingLink = async () => {
-const link = "${window.location.origin}${window.location.pathname}?meeting=${createdId}";
+  const link = `${window.location.origin}${window.location.pathname}?meeting=${createdId}`;
 
-try {
-  await navigator.clipboard.writeText(link);
-  setCopied(true);
-} catch {
-  alert("Please copy this Meeting Link manually:\n" + link);
-}
-
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(link);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = link;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(field);
+      if (!ok) {
+        window.prompt("Copy this meeting link:", link);
+        return;
+      }
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2500);
+  } catch {
+    window.prompt("Copy this meeting link:", link);
+  }
 };
 
 // Leave Meeting

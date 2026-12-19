@@ -1079,3 +1079,41 @@ font-size: 30px;
 }
  
   
+
+/* VideoMeet meeting-page fixes */
+.vm-videos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.vm-video-box { aspect-ratio: 16 / 9; min-height: 0; }
+.vm-video-box .vm-screen-video { object-fit: contain; background: #000; }
+
+.vm-confirm-overlay {
+  position: fixed; inset: 0; z-index: 99999;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(0, 0, 0, 0.78);
+}
+.vm-confirm {
+  width: min(100%, 380px); max-width: 380px;
+  color: #fff; background: #142338; border: 1px solid #334155;
+  border-radius: 14px; padding: 24px; text-align: center;
+}
+.vm-confirm p { color: #cbd5e1; line-height: 1.5; }
+.vm-confirm div { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.vm-confirm button:disabled, .vm-controls button:disabled, .vm-chat-form button:disabled {
+  opacity: 0.55; cursor: not-allowed;
+}
+.vm-leave-button { background: #dc2626 !important; color: #fff; }
+
+@media (max-width: 700px) {
+  .vm-videos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .vm-video-box { aspect-ratio: 1 / 1; }
+  .vm-name {
+    left: 5px; bottom: 5px; padding: 5px 7px; font-size: 10px;
+    max-width: calc(100% - 10px); overflow-wrap: anywhere;
+  }
+  .vm-avatar { width: 48px; height: 48px; font-size: 21px; }
+  .vm-controls button { flex: 1 1 calc(50% - 8px); min-width: 0; font-size: 13px; }
+  .vm-chat { padding: 14px; }
+}
+
